@@ -34,3 +34,16 @@ if ! groups=$(jq -r '.groups | if type == "array" then .[] | tostring else error
     exit 1
 fi
 
+REPORT_GROUPS=$groups REPORT_LIMIT=$threshold awk -F '\t' '
+    BEGIN {
+        n = split(ENVIRON["REPORT_GROUPS"], order, "\n")
+        limit = ENVIRON["REPORT_LIMIT"] + 0
+    }
+    NF >= 3 {
+        sub(/\r$/, "", $3)
+        pts = $3 + 0
+        count[$1]++
+        total[$1] += pts
+        if (pts >= limit)
+            passed[$1]++
+    }
