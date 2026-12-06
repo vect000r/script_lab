@@ -1,0 +1,36 @@
+#!/bin/bash
+# Bartłomiej Galek
+set -euo pipefail
+
+prog=${0##*/}
+
+if [[ $# -ne 2 ]]; then
+    echo "Usage: $prog WYNIKI_TSV KONFIG_JSON" >&2
+    exit 1
+fi
+
+tsv=$1
+config=$2
+
+for f in "$tsv" "$config"; do
+    if [[ ! -f $f || ! -r $f ]]; then
+        echo "$prog: cannot read file: $f" >&2
+        exit 1
+    fi
+done
+
+if ! command -v jq >/dev/null 2>&1; then
+    echo "$prog: jq is required" >&2
+    exit 1
+fi
+
+if ! threshold=$(jq -er '.passing_score | numbers' "$config"); then
+    echo "$prog: invalid or missing passing_score in $config" >&2
+    exit 1
+fi
+
+if ! groups=$(jq -r '.groups | if type == "array" then .[] | tostring else error("groups must be an array") end' "$config"); then
+    echo "$prog: invalid or missing groups in $config" >&2
+    exit 1
+fi
+
