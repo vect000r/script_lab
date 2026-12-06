@@ -24,20 +24,19 @@ if ! command -v jq >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! threshold=$(jq -er '.passing_score | numbers' "$config"); then
+if ! threshold=$(jq -er '.passing_score' "$config"); then
     echo "$prog: invalid or missing passing_score in $config" >&2
     exit 1
 fi
 
-if ! groups=$(jq -r '.groups | if type == "array" then .[] | tostring else error("groups must be an array") end' "$config"); then
+if ! groups=$(jq -r '.groups[]' "$config"); then
     echo "$prog: invalid or missing groups in $config" >&2
     exit 1
 fi
 
-REPORT_GROUPS=$groups REPORT_LIMIT=$threshold awk -F '\t' '
+awk -F '\t' -v limit="$threshold" -v groups="$groups" '
     BEGIN {
-        n = split(ENVIRON["REPORT_GROUPS"], order, "\n")
-        limit = ENVIRON["REPORT_LIMIT"] + 0
+        n = split(groups, order, "\n")
     }
     NF >= 3 {
         sub(/\r$/, "", $3)
