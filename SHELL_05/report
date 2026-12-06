@@ -47,3 +47,19 @@ REPORT_GROUPS=$groups REPORT_LIMIT=$threshold awk -F '\t' '
         if (pts >= limit)
             passed[$1]++
     }
+    END {
+        for (i = 1; i <= n; i++) {
+            g = order[i]
+            c = count[g] + 0
+            p = passed[g] + 0
+            avg = c ? total[g] / c : 0
+            if (i > 1)
+                print ""
+            printf "Group %s:\n", g
+            printf "Students: %d\n", c
+            printf "Passed: %d\n", p
+            printf "Failed: %d\n", c - p
+            printf "Average: %.2f\n", avg
+        }
+    }
+' "$tsv"
