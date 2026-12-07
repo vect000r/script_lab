@@ -28,3 +28,18 @@ if ! command -v inotifywait >/dev/null 2>&1; then
 fi
 
 [[ $dir != /* ]] && dir="./$dir"
+
+inotify_pid=
+
+cleanup() {
+    if [ -n "$inotify_pid" ]; then
+        kill "$inotify_pid" 2>/dev/null
+        wait "$inotify_pid" 2>/dev/null
+        inotify_pid=
+    fi
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
