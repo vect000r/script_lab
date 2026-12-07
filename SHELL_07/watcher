@@ -22,3 +22,9 @@ fi
 count=$((10#$count))
 (( count == 0 )) && exit 0
 
+if ! command -v inotifywait >/dev/null 2>&1; then
+    echo "${0##*/}: inotifywait is required" >&2
+    exit 1
+fi
+
+[[ $dir != /* ]] && dir="./$dir"
