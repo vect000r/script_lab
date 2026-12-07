@@ -74,3 +74,12 @@ while IFS= read -r line <&3; do
     printed=$((printed + 1))
     (( printed >= count )) && exit 0
 done
+
+
+if [ ! -d "$dir" ]; then
+    echo "${0##*/}: watched directory was deleted" >&2
+    exit 2
+fi
+
+echo "${0##*/}: inotifywait stopped unexpectedly" >&2
+exit 1
