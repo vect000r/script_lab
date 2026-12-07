@@ -49,3 +49,28 @@ inotify_pid=$!
 
 declare -A last=()
 printed=0
+
+while IFS= read -r line <&3; do
+    events=${line%%/*}
+    name=${line#*/}
+
+    if [[ ,$events, == *,DELETE_SELF,* ]]; then
+        echo "${0##*/}: watched directory was deleted" >&2
+        exit 2
+    fi
+
+    file="$dir/$name"
+    [ -f "$file" ] || continue
+
+    hex=$(printf '%s' "$name" | od -An -v -tx1 | tr -d ' \n')
+    size=$(stat -c '%s' -- "$file") || continue
+    sum=$(md5sum < "$file") || continue
+    md5=${sum:0:32}
+
+    [ "${last[$hex]-}" = "$md5" ] && continue
+    last[$hex]=$md5
+
+    printf '%s\t%s\t%s\n' "$hex" "$size" "$md5"
+    printed=$((printed + 1))
+    (( printed >= count )) && exit 0
+done
