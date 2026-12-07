@@ -44,8 +44,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-exec 3< <(inotifywait -m -q -e close_write -e moved_to -e delete_self --format '%e/%f' "$dir")
-inotify_pid=$!
+coproc INOTIFY { exec inotifywait -m -q -e close_write -e moved_to -e delete_self --format '%e/%f' "$dir"; }
+inotify_pid=$INOTIFY_PID
+exec 3<&"${INOTIFY[0]}"
 
 declare -A last=()
 printed=0
