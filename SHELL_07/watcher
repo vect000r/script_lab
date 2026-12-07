@@ -1,0 +1,86 @@
+#!/bin/bash
+# Bartłomiej Galek
+
+if [ "$#" -ne 2 ]; then
+    echo "Usage: ${0##*/} DIR COUNT" >&2
+    exit 1
+fi
+
+dir=$1
+count=$2
+
+if [ ! -d "$dir" ]; then
+    echo "${0##*/}: not a directory: $dir" >&2
+    exit 1
+fi
+
+if [[ ! $count =~ ^[0-9]+$ ]]; then
+    echo "${0##*/}: COUNT must be a non-negative integer: $count" >&2
+    exit 1
+fi
+
+count=$((10#$count))
+(( count == 0 )) && exit 0
+
+if ! command -v inotifywait >/dev/null 2>&1; then
+    echo "${0##*/}: inotifywait is required" >&2
+    exit 1
+fi
+
+[[ $dir != /* ]] && dir="./$dir"
+
+inotify_pid=
+
+cleanup() {
+    if [ -n "$inotify_pid" ]; then
+        kill "$inotify_pid" 2>/dev/null
+        wait "$inotify_pid" 2>/dev/null
+        inotify_pid=
+    fi
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+coproc INOTIFY { exec inotifywait -m -q -e close_write -e moved_to -e delete_self --format '%e/%f' "$dir"; }
+inotify_pid=$INOTIFY_PID
+exec 3<&"${INOTIFY[0]}"
+
+declare -A last=()
+printed=0
+
+while IFS= read -r line <&3; do
+    events=${line%%/*}
+    name=${line#*/}
+
+    if [[ ,$events, == *,DELETE_SELF,* ]]; then
+        echo "${0##*/}: watched directory was deleted" >&2
+        exit 2
+    fi
+
+    file="$dir/$name"
+    [ -f "$file" ] || continue
+
+    hex=$(printf '%s' "$name" | od -An -v -tx1 | tr -d ' \n')
+    size=$(stat -c '%s' -- "$file") || continue
+    sum=$(md5sum < "$file") || continue
+    md5=${sum:0:32}
+
+    [ "${last[$hex]-}" = "$md5" ] && continue
+    last[$hex]=$md5
+
+    printf '%s\t%s\t%s\n' "$hex" "$size" "$md5"
+    printed=$((printed + 1))
+    (( printed >= count )) && exit 0
+done
+
+
+if [ ! -d "$dir" ]; then
+    echo "${0##*/}: watched directory was deleted" >&2
+    exit 2
+fi
+
+echo "${0##*/}: inotifywait stopped unexpectedly" >&2
+exit 1
