@@ -49,3 +49,9 @@ cleanup () {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+
+fifo=$(mktemp -u ./queue-fifo.XXXXXX) || exit 1
+mkfifo -- "$fifo" || { echo "Error: cannot create FIFO" >&2; exit 1; }
+
+recv_lock=$(mktemp ./queue-recv.XXXXXX) || exit 1
