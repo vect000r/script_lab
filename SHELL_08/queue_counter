@@ -1,0 +1,28 @@
+#!/bin/bash
+# Bartłomiej Galek
+
+if [ "$#" -ne 5 ]; then
+    echo "Usage: $0 TASKS WORKERS COUNTER_FILE LOG_FILE OPERATION_FILE" >&2
+    exit 1
+fi
+
+tasks_file=$1
+workers=$2
+counter_file=$3
+log_file=$4
+operation_file=$5
+
+if [ ! -f "$tasks_file" ] || [ ! -r "$tasks_file" ]; then
+    echo "Error: cannot read TASKS file: $tasks_file" >&2
+    exit 1
+fi
+
+if [[ ! $workers =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: WORKERS must be a positive integer: $workers" >&2
+    exit 1
+fi
+
+if [ ! -f "$operation_file" ] || [ ! -r "$operation_file" ]; then
+    echo "Error: cannot read OPERATION_FILE: $operation_file" >&2
+    exit 1
+fi

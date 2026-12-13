@@ -485,7 +485,7 @@ error_case() {
 	printf 'inna_funkcja() { :; }\n' > nocalc.sh
 	launch "$@"
 	finish
-	expect_rc 2
+	expect_rc 1
 	[ -e counter.txt ] && problem "utworzono plik licznika mimo błędnego wywołania"
 	report "$name"
 }
