@@ -1,0 +1,124 @@
+#!/bin/bash
+# Bartłomiej Galek
+
+if [ "$#" -ne 5 ]; then
+    echo "Usage: $0 TASKS WORKERS COUNTER_FILE LOG_FILE OPERATION_FILE" >&2
+    exit 1
+fi
+
+tasks_file=$1
+workers=$2
+counter_file=$3
+log_file=$4
+operation_file=$5
+
+if [ ! -f "$tasks_file" ] || [ ! -r "$tasks_file" ]; then
+    echo "Error: cannot read TASKS file: $tasks_file" >&2
+    exit 1
+fi
+
+if [[ ! $workers =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: WORKERS must be a positive integer: $workers" >&2
+    exit 1
+fi
+
+if [ ! -f "$operation_file" ] || [ ! -r "$operation_file" ]; then
+    echo "Error: cannot read OPERATION_FILE: $operation_file" >&2
+    exit 1
+fi
+
+
+if [[ $operation_file != */* ]]; then
+    operation_file="./$operation_file"
+fi
+
+source "$operation_file" || { echo "Error: cannot source $operation_file" >&2; exit 1; }
+
+declare -F calculate_counter >/dev/null || { echo "Error: calculate_counter not defined in $operation_file" >&2; exit 1; }
+
+fifo=''
+recv_lock=''
+pids=()
+
+cleanup () {
+    for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null; done
+    for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null; done
+    rm -f -- "$fifo" "$recv_lock"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+
+fifo=$(mktemp -u ./queue-fifo.XXXXXX) || exit 1
+mkfifo -- "$fifo" || { echo "Error: cannot create FIFO" >&2; exit 1; }
+
+recv_lock=$(mktemp ./queue-recv.XXXXXX) || exit 1
+
+worker() {
+    local wpid=$BASHPID
+    local line read_status id value
+    trap 'exit 143' TERM
+
+    while true; do
+        flock 8 || exit 1
+        IFS= read -r line <&4
+        read_status=$?
+        flock -u 8 || exit 1
+        (( read_status == 0 )) || break
+        [[ $line == STOP ]] && break
+
+        IFS=$'\t' read -r id value <<< "$line"
+
+        (
+            tmp=''
+            trap '[[ -n $tmp ]] && rm -f -- "$tmp"' EXIT
+            flock 9 || exit 1
+
+            if [ -f "$counter_file" ]; then
+                old=$(cat -- "$counter_file") || exit 1
+            else
+                old=0
+            fi
+
+            new=$(calculate_counter "$old" "$value") || exit 1
+            [[ $new =~ ^-?[0-9]+$ ]] || { echo "Error: bad value from calculate_counter: $new" >&2; exit 1; }
+
+            tmp=$(mktemp "${counter_file}.tmp.XXXXXX") || exit 1
+            printf '%s\n' "$new" > "$tmp" || exit 1
+            mv -- "$tmp" "$counter_file" || exit 1
+            tmp=''
+
+            printf '%s\t%s\t%s\t%s\t%s\n' "$wpid" "$id" "$value" "$old" "$new" >> "$log_file" || exit 1
+        ) 9> "${counter_file}.lock" || exit 1
+    done 4< "$fifo" 8> "$recv_lock"
+}
+
+for ((i = 0; i < workers; i++)); do
+    worker &
+    pids+=("$!")
+done
+
+exec 3> "$fifo"
+
+id=0
+while IFS= read -r line || [[ -n $line ]]; do
+    [[ -z $line ]] && continue
+    id=$((id + 1))
+    printf '%s\t%s\n' "$id" "$line" >&3
+done < "$tasks_file"
+
+for ((i = 0; i < workers; i++)); do
+    printf 'STOP\n' >&3
+done
+
+status=0
+for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+done
+pids=()
+
+exec 3>&-
+
+exit "$status"
