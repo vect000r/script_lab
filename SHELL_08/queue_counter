@@ -94,3 +94,21 @@ worker() {
         ) 9> "${counter_file}.lock" || exit 1
     done 4< "$fifo" 8> "$recv_lock"
 }
+
+for ((i = 0; i < workers; i++)); do
+    worker &
+    pids+=("$!")
+done
+
+exec 3> "$fifo"
+
+id=0
+while IFS= read -r line || [[ -n $line ]]; do
+    [[ -z $line ]] && continue
+    id=$((id + 1))
+    printf '%s\t%s\n' "$id" "$line" >&3
+done < "$tasks_file"
+
+for ((i = 0; i < workers; i++)); do
+    printf 'STOP\n' >&3
+done
