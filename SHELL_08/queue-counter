@@ -34,7 +34,7 @@ fi
 
 source "$operation_file" || { echo "Error: cannot source $operation_file" >&2; exit 1; }
 
-declare -F calculate_counter >/dev/null || exit 1
+declare -F calculate_counter >/dev/null || { echo "Error: calculate_counter not defined in $operation_file" >&2; exit 1; }
 
 fifo=''
 recv_lock=''
