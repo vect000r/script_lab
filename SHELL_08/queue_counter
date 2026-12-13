@@ -26,3 +26,15 @@ if [ ! -f "$operation_file" ] || [ ! -r "$operation_file" ]; then
     echo "Error: cannot read OPERATION_FILE: $operation_file" >&2
     exit 1
 fi
+
+
+if [[ $operation_file != */* ]]; then
+    operation_file="./$operation_file"
+fi
+
+source "$operation_file" || { echo "Error: cannot source $operation_file" >&2; exit 1; }
+
+declare -F calculate_counter >/dev/null || exit 1
+
+
+
