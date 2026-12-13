@@ -36,5 +36,16 @@ source "$operation_file" || { echo "Error: cannot source $operation_file" >&2; e
 
 declare -F calculate_counter >/dev/null || exit 1
 
+fifo=''
+recv_lock=''
+pids=()
 
+cleanup () {
+    for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null; done
+    for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null; done
+    rm -f -- "$fifo" "$recv_lock"
+}
 
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
