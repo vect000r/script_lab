@@ -112,3 +112,13 @@ done < "$tasks_file"
 for ((i = 0; i < workers; i++)); do
     printf 'STOP\n' >&3
 done
+
+status=0
+for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+done
+pids=()
+
+exec 3>&-
+
+exit "$status"
